@@ -116,10 +116,15 @@ typedef enum VHD_CHANNELTYPE {
     VHD_CHNTYPE_HDSDI       = 0,
     VHD_CHNTYPE_3GSDI       = 1,
     VHD_CHNTYPE_12GSDI      = 2,
-    VHD_CHNTYPE_HDMI        = 3,
+    VHD_CHNTYPE_HDMI_TMDS   = 3,
     VHD_CHNTYPE_DISPLAYPORT = 4,
+    VHD_CHNTYPE_HDMI_FRL3   = 5,
+    VHD_CHNTYPE_HDMI_FRL4   = 6,
+    VHD_CHNTYPE_HDMI_FRL5   = 7,
+    VHD_CHNTYPE_HDMI_FRL6   = 8,
     NB_VHD_CHANNELTYPE
 } VHD_CHANNELTYPE;
+#define VHD_CHNTYPE_HDMI VHD_CHNTYPE_HDMI_TMDS /* as in the real SDK */
 
 /* ── Genlock sources ─────────────────────────────────────────────────────── */
 typedef enum VHD_GENLOCKSOURCE {
