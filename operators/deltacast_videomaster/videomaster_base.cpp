@@ -323,7 +323,9 @@ bool VideoMasterBase::init_buffers() {
     std::vector<VHD_APPLICATION_BUFFER_DESCRIPTOR> raw_buffer_pointer;
     for (int buffer_type_index = 0; buffer_type_index < video_information->get_nb_buffer_types();
          buffer_type_index++) {
-      VHD_APPLICATION_BUFFER_DESCRIPTOR desc;
+      // Zero-initialize: VideoMaster SDK 6.39 rejects unknown descriptor types (VHDERR_BADARG)
+      // and adds members (pUserContext, Descriptor) that must not hold garbage.
+      VHD_APPLICATION_BUFFER_DESCRIPTOR desc = {};
       desc.Size = sizeof(VHD_APPLICATION_BUFFER_DESCRIPTOR);
 
       // Use system buffers for VideoMaster DMA in non-RDMA mode, GPU buffers otherwise

@@ -33,7 +33,7 @@ if(TARGET VideoMasterHD::Core)
 
     if(NOT VideoMasterHD_VERSION)
         if(VideoMasterHD_MOCK)
-             set(VideoMasterHD_VERSION "6.25.0")
+             set(VideoMasterHD_VERSION "6.39.0")
         else()
             if(DEFINED VideoMasterHD_DIR
             AND EXISTS "${VideoMasterHD_DIR}/VideoMasterHDConfigVersion.cmake")
@@ -176,7 +176,7 @@ if(NOT VIDEOMASTER_USE_MOCK)
 endif()
 
 if(_use_mock)
-    set(VideoMasterHD_VERSION "6.25.0")
+    set(VideoMasterHD_VERSION "6.39.0")
     set(VideoMasterHD_MOCK TRUE)
     set(_mock_dir "${CMAKE_CURRENT_LIST_DIR}/mock/VideoMasterHD")
 

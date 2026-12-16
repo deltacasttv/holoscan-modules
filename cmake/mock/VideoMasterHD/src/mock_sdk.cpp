@@ -165,8 +165,9 @@ ULONG VHD_SetBoardProperty(HANDLE BoardHandle, ULONG Property, ULONG Value) {
 }
 
 ULONG VHD_GetBoardCapability(HANDLE /*BoardHandle*/, ULONG /*Capability*/, ULONG* pValue) {
-    // Report no loopback capability so the operator's set_loopback_state()
-    // path early-returns without touching loopback properties.
+    // Report no capability: no loopback, so the operator's set_loopback_state()
+    // path early-returns without touching loopback properties, and no RDMA
+    // (nv-p2p) nor dma-buf support, so only host application buffers work.
     if (pValue) *pValue = 0;
     return VHDERR_NOERROR;
 }
@@ -293,6 +294,12 @@ ULONG VHD_CreateSlotEx(HANDLE StreamHandle,
                        VHD_APPLICATION_BUFFER_DESCRIPTOR* pDescriptors,
                        HANDLE* pSlotHandle) {
     if (!pSlotHandle || !pDescriptors) return VHDERR_INVALIDPOINTER;
+    // Mirror the SDK 6.39 descriptor checks: an unknown Type is a bad argument,
+    // and the mock board supports neither nv-p2p nor dma-buf (it reports no
+    // RDMA / DMABUF capability), so only host buffers are accepted.
+    if (pDescriptors[0].Type >= NB_VHD_APPLICATION_BUFFER_DESCRIPTOR_TYPES) return VHDERR_BADARG;
+    if (pDescriptors[0].Type != VHD_APPLICATION_BUFFER_DESCRIPTOR_TYPE_HOST)
+        return VHDERR_NOTSUPPORTED;
     std::lock_guard<std::mutex> lk(g_mu);
     auto sit = g_streams.find(id(StreamHandle));
     if (sit == g_streams.end()) return VHDERR_INVALIDHANDLE;

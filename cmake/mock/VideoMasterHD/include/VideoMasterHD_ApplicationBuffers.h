@@ -13,10 +13,30 @@ extern "C" {
 #endif
 
 /* ── Application buffer descriptor ──────────────────────────────────────── */
-typedef struct VHD_APPLICATION_BUFFER_DESCRIPTOR {
+/* Mirrors the VideoMaster SDK 6.39 layout: Type shares its storage with the
+ * legacy RDMAEnabled member, and Descriptor is only read for dma-buf buffers. */
+typedef enum _VHD_APPLICATION_BUFFER_DESCRIPTOR_TYPE {
+    VHD_APPLICATION_BUFFER_DESCRIPTOR_TYPE_HOST = 0,        /* same as FALSE */
+    VHD_APPLICATION_BUFFER_DESCRIPTOR_TYPE_NVIDIA_P2P = 1,  /* same as TRUE  */
+    VHD_APPLICATION_BUFFER_DESCRIPTOR_TYPE_DMABUF = 2,      /* Linux only    */
+    NB_VHD_APPLICATION_BUFFER_DESCRIPTOR_TYPES
+} VHD_APPLICATION_BUFFER_DESCRIPTOR_TYPE;
+
+typedef struct _VHD_DMABUF_DESCRIPTOR {
+    LONG Fd;            /* dma-buf file descriptor, owned by the application */
+} VHD_DMABUF_DESCRIPTOR;
+
+typedef struct _VHD_APPLICATION_BUFFER_DESCRIPTOR {
     ULONG  Size;        /* sizeof this struct */
-    BYTE*  pBuffer;     /* caller-allocated buffer */
-    BOOL   RDMAEnabled; /* TRUE for GPUDirect path */
+    UBYTE* pBuffer;     /* caller-allocated buffer (application view) */
+    union {
+        BOOL32 RDMAEnabled;                           /* legacy name of Type */
+        VHD_APPLICATION_BUFFER_DESCRIPTOR_TYPE Type;
+    };
+    void*  pUserContext;
+    union {
+        VHD_DMABUF_DESCRIPTOR DmaBuf;  /* valid when Type is ..._TYPE_DMABUF */
+    } Descriptor;
 } VHD_APPLICATION_BUFFER_DESCRIPTOR;
 
 /* ── Function declarations ───────────────────────────────────────────────── */

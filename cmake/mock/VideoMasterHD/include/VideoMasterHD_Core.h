@@ -18,6 +18,8 @@ extern "C" {
 typedef void*          HANDLE;
 typedef unsigned long  ULONG;
 typedef unsigned char  BYTE;
+typedef unsigned char  UBYTE;
+typedef int32_t        LONG;
 typedef int            BOOL;
 typedef unsigned int   BOOL32;
 #ifndef TRUE
@@ -168,10 +170,16 @@ typedef enum VHD_CORE_SP {
     VHD_CORE_SP_TX_SYNC_ENABLE
 } VHD_CORE_SP;
 
-/* ── Board capability flags ──────────────────────────────────────────────── */
-#define VHD_CORE_BOARD_CAP_PASSIVE_LOOPBACK  0x00000001UL
-#define VHD_CORE_BOARD_CAP_ACTIVE_LOOPBACK   0x00000002UL
-#define VHD_CORE_BOARD_CAP_FIRMWARE_LOOPBACK 0x00000004UL
+/* ── Board capabilities ──────────────────────────────────────────────────── */
+/* Enumerators, as in the real SDK (values differ, only the names matter). */
+typedef enum _VHD_CORE_BOARD_CAPABILITY {
+    VHD_CORE_BOARD_CAP_PASSIVE_LOOPBACK = 1,
+    VHD_CORE_BOARD_CAP_ACTIVE_LOOPBACK,
+    VHD_CORE_BOARD_CAP_FIRMWARE_LOOPBACK,
+    VHD_CORE_BOARD_CAP_RDMA_COMPATIBLE,    /* RDMA through NVIDIA nv-p2p */
+    VHD_CORE_BOARD_CAP_DMABUF_COMPATIBLE,  /* Linux dma-buf application buffers */
+    NB_VHD_CORE_BOARD_CAPABILITY
+} VHD_CORE_BOARD_CAPABILITY;
 
 /* ── RX status flags ─────────────────────────────────────────────────────── */
 #define VHD_CORE_RXSTS_UNLOCKED 0x00000001UL
