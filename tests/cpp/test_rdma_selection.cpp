@@ -33,6 +33,17 @@ RdmaSupport discrete_gpu_with_nvidia_p2p_and_dma_buf() {
   return support;
 }
 
+RdmaSupport integrated_gpu_with_host_dma_buf() {
+  RdmaSupport support;
+  support.integrated_gpu = true;
+  support.board_nvidia_p2p = false;
+  support.board_dma_buf = true;
+  support.device_host_dma_buf = true;
+  support.dma_buf_built = true;
+  support.host_dma_buf_built = true;
+  return support;
+}
+
 }  // namespace
 
 TEST(RdmaSelection, ParsesRdmaTypes) {
@@ -80,6 +91,31 @@ TEST(RdmaSelection, DmaBufNeedsTheDeviceAttribute) {
   RdmaSupport support = discrete_gpu_with_dma_buf();
   support.device_dma_buf = false;
   EXPECT_EQ(select_rdma_path(RdmaType::kDmaBuf, support).path, RdmaPath::kNone);
+}
+
+TEST(RdmaSelection, IntegratedGpuUsesDmaBufOnHostMemory) {
+  RdmaSupport support = integrated_gpu_with_host_dma_buf();
+  EXPECT_EQ(select_rdma_path(RdmaType::kAuto, support).path, RdmaPath::kDmaBuf);
+}
+
+TEST(RdmaSelection, IntegratedGpuNeedsTheHostMemoryAttribute) {
+  RdmaSupport support = integrated_gpu_with_host_dma_buf();
+  support.device_host_dma_buf = false;
+  support.device_dma_buf = true;
+  EXPECT_EQ(select_rdma_path(RdmaType::kAuto, support).path, RdmaPath::kNone);
+}
+
+TEST(RdmaSelection, IntegratedGpuNeedsHostDmaBufInTheBuild) {
+  RdmaSupport support = integrated_gpu_with_host_dma_buf();
+  support.host_dma_buf_built = false;
+  auto selection = select_rdma_path(RdmaType::kDmaBuf, support);
+  EXPECT_EQ(selection.path, RdmaPath::kNone);
+  EXPECT_NE(selection.unavailable_reason.find("CUDA 13"), std::string::npos);
+}
+
+TEST(RdmaSelection, IntegratedGpuRejectsForcedNvidiaP2p) {
+  EXPECT_EQ(select_rdma_path(RdmaType::kNvidiaP2p, integrated_gpu_with_host_dma_buf()).path,
+            RdmaPath::kNone);
 }
 
 TEST(UniqueFd, ClosesTheFileDescriptorOnReset) {

@@ -228,7 +228,7 @@ void VideoMasterTransmitterOp::compute(InputContext& op_input, OutputContext& op
       "Copying data to buffer - tensor size: {}, buffer size: {}, "
       "copy type: {}",
       tensor->nbytes(), buffer_size,
-      (_video_master_base->use_rdma() ? "DeviceToDevice" : "DeviceToHost"));
+      (_video_master_base->video_buffers_in_device_memory() ? "DeviceToDevice" : "DeviceToHost"));
 
   // Validate that tensor size does not exceed buffer size before copying
   if (tensor->nbytes() > buffer_size) {
@@ -237,9 +237,10 @@ void VideoMasterTransmitterOp::compute(InputContext& op_input, OutputContext& op
     return;
   }
 
-  cudaError_t cuda_result = cudaMemcpy(
-      buffer, tensor->data(), tensor->nbytes(),
-      (_video_master_base->use_rdma() ? cudaMemcpyDeviceToDevice : cudaMemcpyDeviceToHost));
+  cudaError_t cuda_result =
+      cudaMemcpy(buffer, tensor->data(), tensor->nbytes(),
+                 (_video_master_base->video_buffers_in_device_memory() ? cudaMemcpyDeviceToDevice
+                                                                       : cudaMemcpyDeviceToHost));
   if (cuda_result != cudaSuccess) {
     HOLOSCAN_LOG_ERROR("CUDA memcpy failed: {}", cudaGetErrorString(cuda_result));
     return;

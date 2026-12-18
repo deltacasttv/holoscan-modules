@@ -58,6 +58,7 @@ class VideoMasterBase {
   Deltacast::Helper::StreamHandle& stream_handle() { return *_stream_handle; }
   const bool is_igpu() const { return _is_igpu; }
   bool use_rdma() const { return _use_rdma; }
+  bool video_buffers_in_device_memory() const { return _use_rdma && !_is_igpu; }
 
   std::unique_ptr<Deltacast::Helper::VideoInformation> video_information;
   std::array<std::vector<BYTE*>, NB_SLOTS> gpu_buffers;
@@ -83,7 +84,9 @@ class VideoMasterBase {
   std::optional<bool> board_capability(ULONG capability);
   RdmaSupport query_rdma_support();
   bool allocate_rdma_buffer(uint32_t slot_index, ULONG size);
-  bool export_dma_buf(uint32_t slot_index, BYTE* buffer, size_t size);
+  bool allocate_device_rdma_buffer(uint32_t slot_index, size_t size);
+  bool allocate_host_rdma_buffer(uint32_t slot_index, size_t size);
+  bool export_dma_buf(uint32_t slot_index, CUdeviceptr buffer, size_t size);
   void set_dma_buf_descriptor(VHD_APPLICATION_BUFFER_DESCRIPTOR& desc, uint32_t slot_index) const;
   void free_buffers();
   // Declared before the stream handle so that the fds outlive the slots that import them.

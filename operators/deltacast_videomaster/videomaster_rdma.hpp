@@ -31,7 +31,9 @@ struct RdmaSupport {
   std::optional<bool> board_nvidia_p2p;
   bool board_dma_buf = false;
   bool device_dma_buf = false;
+  bool device_host_dma_buf = false;
   bool dma_buf_built = false;
+  bool host_dma_buf_built = false;
 };
 
 struct RdmaSelection {

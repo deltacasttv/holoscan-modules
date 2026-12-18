@@ -41,6 +41,9 @@ void sleep_ms(uint32_t value) { std::this_thread::sleep_for(std::chrono::millise
 #if defined(HOLOSCAN_VIDEOMASTER_HAS_DMABUF) && CUDA_VERSION >= 11070
 #define HOLOSCAN_VIDEOMASTER_DMABUF_RDMA 1
 #endif
+#if defined(HOLOSCAN_VIDEOMASTER_DMABUF_RDMA) && CUDA_VERSION >= 13000
+#define HOLOSCAN_VIDEOMASTER_HOST_DMABUF_RDMA 1
+#endif
 
 // nv-p2p needs 64 KB; this also covers the page alignment required by the dma-buf export.
 constexpr size_t RDMA_BUFFER_ALIGNMENT = 64 * 1024;
@@ -272,6 +275,11 @@ RdmaSupport VideoMasterBase::query_rdma_support() {
   support.device_dma_buf =
       cuda_device_attribute(CU_DEVICE_ATTRIBUTE_DMA_BUF_SUPPORTED).value_or(false);
 #endif
+#ifdef HOLOSCAN_VIDEOMASTER_HOST_DMABUF_RDMA
+  support.host_dma_buf_built = true;
+  support.device_host_dma_buf =
+      cuda_device_attribute(CU_DEVICE_ATTRIBUTE_HOST_ALLOC_DMA_BUF_SUPPORTED).value_or(false);
+#endif
   return support;
 }
 
@@ -380,8 +388,9 @@ bool VideoMasterBase::configure_stream() {
 bool VideoMasterBase::init_buffers() {
   HOLOSCAN_LOG_INFO("Initializing {} buffers", _is_input ? "input" : "output");
   if (_use_rdma) {
-    HOLOSCAN_LOG_INFO("RDMA enabled: video buffers in CUDA device {} memory, shared through {}",
-                      _dev_id, rdma_path_name(_rdma_path));
+    HOLOSCAN_LOG_INFO("RDMA enabled: video buffers in CUDA device {} {}, shared through {}",
+                      _dev_id, _is_igpu ? "pinned host memory" : "memory",
+                      rdma_path_name(_rdma_path));
   } else {
     HOLOSCAN_LOG_INFO("RDMA disabled: video buffers in host memory, copied to/from CUDA device {}",
                       _dev_id);
@@ -420,7 +429,9 @@ bool VideoMasterBase::init_buffers() {
     for (int slot_index = 0; slot_index < gpu_buffers.size(); slot_index++) {
       if ((buffer_type_index == video_information->get_buffer_type() && _use_rdma) || _is_input) {
         cudaError_t cuda_error;
-        if (_is_igpu) {
+        if (buffer_type_index == video_information->get_buffer_type() && _use_rdma) {
+          if (!allocate_rdma_buffer(slot_index, buffer_sizes[buffer_type_index])) return false;
+        } else if (_is_igpu) {
           HOLOSCAN_LOG_DEBUG(
               "Trying to allocate Slot {}, Buffer type {}: "
               "CUDA host alloc (iGPU) - {} bytes",
@@ -431,8 +442,6 @@ bool VideoMasterBase::init_buffers() {
             HOLOSCAN_LOG_ERROR("CUDA host allocation failed: {}", cudaGetErrorString(cuda_error));
             return false;
           }
-        } else if (buffer_type_index == video_information->get_buffer_type() && _use_rdma) {
-          if (!allocate_rdma_buffer(slot_index, buffer_sizes[buffer_type_index])) return false;
         } else {
           HOLOSCAN_LOG_DEBUG(
               "Trying to allocate Slot {}, Buffer type {}: "
@@ -511,9 +520,14 @@ bool VideoMasterBase::init_buffers() {
 }
 
 bool VideoMasterBase::allocate_rdma_buffer(uint32_t slot_index, ULONG size) {
-  BYTE *&buffer = gpu_buffers[slot_index][video_information->get_buffer_type()];
   const size_t aligned_size = align_up(size, RDMA_BUFFER_ALIGNMENT);
-  cudaError_t cuda_error = cudaMalloc(&buffer, aligned_size);
+  if (_is_igpu) return allocate_host_rdma_buffer(slot_index, aligned_size);
+  return allocate_device_rdma_buffer(slot_index, aligned_size);
+}
+
+bool VideoMasterBase::allocate_device_rdma_buffer(uint32_t slot_index, size_t size) {
+  BYTE *&buffer = gpu_buffers[slot_index][video_information->get_buffer_type()];
+  cudaError_t cuda_error = cudaMalloc(&buffer, size);
   if (cuda_error != cudaSuccess) {
     HOLOSCAN_LOG_ERROR("CUDA device allocation failed: {}", cudaGetErrorString(cuda_error));
     return false;
@@ -532,15 +546,32 @@ bool VideoMasterBase::allocate_rdma_buffer(uint32_t slot_index, ULONG size) {
                        cuda_driver_error_string(result));
     return false;
   }
-  if (_rdma_path == RdmaPath::kDmaBuf) return export_dma_buf(slot_index, buffer, aligned_size);
-  return true;
+  if (_rdma_path != RdmaPath::kDmaBuf) return true;
+  return export_dma_buf(slot_index, reinterpret_cast<CUdeviceptr>(buffer), size);
 }
 
-bool VideoMasterBase::export_dma_buf(uint32_t slot_index, BYTE *buffer, size_t size) {
+bool VideoMasterBase::allocate_host_rdma_buffer(uint32_t slot_index, size_t size) {
+  BYTE *&buffer = gpu_buffers[slot_index][video_information->get_buffer_type()];
+  cudaError_t cuda_error = cudaHostAlloc(&buffer, size, cudaHostAllocMapped);
+  if (cuda_error != cudaSuccess) {
+    HOLOSCAN_LOG_ERROR("CUDA host allocation failed: {}", cudaGetErrorString(cuda_error));
+    return false;
+  }
+  void *device_pointer = nullptr;
+  cuda_error = cudaHostGetDevicePointer(&device_pointer, buffer, 0);
+  if (cuda_error != cudaSuccess) {
+    HOLOSCAN_LOG_ERROR("Failed to map the RDMA host buffer in the GPU: {}",
+                       cudaGetErrorString(cuda_error));
+    return false;
+  }
+  return export_dma_buf(slot_index, reinterpret_cast<CUdeviceptr>(device_pointer), size);
+}
+
+bool VideoMasterBase::export_dma_buf(uint32_t slot_index, CUdeviceptr buffer, size_t size) {
 #ifdef HOLOSCAN_VIDEOMASTER_DMABUF_RDMA
   int fd = -1;
-  CUresult result = cuMemGetHandleForAddressRange(&fd, reinterpret_cast<CUdeviceptr>(buffer), size,
-                                                  CU_MEM_RANGE_HANDLE_TYPE_DMA_BUF_FD, 0);
+  CUresult result =
+      cuMemGetHandleForAddressRange(&fd, buffer, size, CU_MEM_RANGE_HANDLE_TYPE_DMA_BUF_FD, 0);
   if (result != CUDA_SUCCESS) {
     HOLOSCAN_LOG_ERROR("Failed to export the RDMA buffer as a dma-buf: {}",
                        cuda_driver_error_string(result));

@@ -38,9 +38,14 @@ std::optional<std::string> dma_buf_unavailable_reason(const RdmaSupport& support
   if (!support.dma_buf_built) {
     return "the operator was built without it (needs VideoMaster SDK 6.39+ and CUDA 11.7+)";
   }
-  if (support.integrated_gpu) return "the CUDA device is an integrated GPU";
+  if (support.integrated_gpu && !support.host_dma_buf_built) {
+    return "the operator was built without host memory support, needed by integrated GPUs (needs "
+           "CUDA 13+)";
+  }
   if (!support.board_dma_buf) return "the board driver does not support it";
-  if (!support.device_dma_buf) return "the CUDA device does not support it";
+  const bool device_support =
+      support.integrated_gpu ? support.device_host_dma_buf : support.device_dma_buf;
+  if (!device_support) return "the CUDA device does not support it";
   return std::nullopt;
 }
 
