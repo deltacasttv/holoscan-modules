@@ -46,6 +46,8 @@ void VideoMasterSourceOp::setup(OperatorSpec& spec) {
   spec.param(_use_rdma, "rdma", "Use RDMA", "Specifies whether RDMA should be used.", false);
   spec.param(_dev_id, "dev_id", "CUDA device",
              "Index of the CUDA device used for the video buffers (see CUDA_VISIBLE_DEVICES).", 0);
+  spec.param(_rdma_type, "rdma_type", "RDMA type",
+             "RDMA path when rdma is enabled: auto, nvidia_p2p or dmabuf.", std::string("auto"));
   spec.param(_board_index, "board", "Board", "Index of the Deltacast.TV board to use.", 0u);
   spec.param(_channel_index, "input", "Input", "Index of the input channel to use.", 0u);
   spec.param(_width, "width", "Width", "Width of the video frames to send.", 1920u);
@@ -58,8 +60,8 @@ void VideoMasterSourceOp::setup(OperatorSpec& spec) {
 void VideoMasterSourceOp::initialize() {
   Operator::initialize();
   _has_lost_signal = false;
-  _video_master_base =
-      std::make_unique<VideoMasterBase>(true, _board_index, _channel_index, _use_rdma, _dev_id);
+  _video_master_base = std::make_unique<VideoMasterBase>(
+      true, _board_index, _channel_index, _use_rdma, _dev_id, parse_rdma_type(_rdma_type));
 }
 
 void VideoMasterSourceOp::start() {
@@ -67,6 +69,7 @@ void VideoMasterSourceOp::start() {
                     _channel_index);
   if (!_video_master_base->set_cuda_device()) throw std::runtime_error("Failed to set CUDA device");
   if (!_video_master_base->configure_board()) throw std::runtime_error("Failed to configure board");
+  _video_master_base->select_rdma_path();
   if (!_video_master_base->open_stream()) throw std::runtime_error("Failed to open stream");
   HOLOSCAN_LOG_INFO("VideoMaster Source started successfully");
 }

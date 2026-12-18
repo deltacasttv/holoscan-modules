@@ -54,6 +54,9 @@ PYDOC(VideoMasterSourceOp_python, R"doc(
     dev_id : int, optional
         Index of the CUDA device used for the video buffers (see ``CUDA_VISIBLE_DEVICES``).
         Default value is ``0``.
+    rdma_type : str, optional
+        RDMA path when ``rdma`` is enabled: ``"auto"``, ``"nvidia_p2p"`` or ``"dmabuf"``.
+        Default value is ``"auto"``.
     name : str, optional
         The name of the operator.
     )doc")
@@ -106,6 +109,9 @@ PYDOC(VideoMasterTransmitterOp_python, R"doc(
     dev_id : int, optional
         Index of the CUDA device used for the video buffers (see ``CUDA_VISIBLE_DEVICES``).
         Default value is ``0``.
+    rdma_type : str, optional
+        RDMA path when ``rdma`` is enabled: ``"auto"``, ``"nvidia_p2p"`` or ``"dmabuf"``.
+        Default value is ``"auto"``.
     enable_overlay : bool, optional
         Boolean indicating whether an overlay processing is done by the board or not. Default value is ``False``.
     name : str, optional

@@ -39,3 +39,4 @@ deltacast:
   output: 0
   rdma: false
   dev_id: 0  # CUDA device index (see CUDA_VISIBLE_DEVICES)
+  rdma_type: auto  # auto, nvidia_p2p or dmabuf

@@ -3,7 +3,7 @@
 
 find_package(GTest REQUIRED)
 
-add_executable(test_operators test_operators.cpp)
+add_executable(test_operators test_operators.cpp test_rdma_selection.cpp)
 
 target_link_libraries(test_operators PRIVATE
     holoscan::videomaster

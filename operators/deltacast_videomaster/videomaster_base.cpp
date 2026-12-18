@@ -38,10 +38,26 @@ namespace {
 
 void sleep_ms(uint32_t value) { std::this_thread::sleep_for(std::chrono::milliseconds(value)); }
 
-std::string cuda_device_attribute_to_string(CUdevice device, CUdevice_attribute attribute) {
-  int value = 0;
-  if (cuDeviceGetAttribute(&value, attribute, device) != CUDA_SUCCESS) return "unknown";
-  return value ? "yes" : "no";
+#if defined(HOLOSCAN_VIDEOMASTER_HAS_DMABUF) && CUDA_VERSION >= 11070
+#define HOLOSCAN_VIDEOMASTER_DMABUF_RDMA 1
+#endif
+
+// nv-p2p needs 64 KB; this also covers the page alignment required by the dma-buf export.
+constexpr size_t RDMA_BUFFER_ALIGNMENT = 64 * 1024;
+
+size_t align_up(size_t size, size_t alignment) {
+  return (size + alignment - 1) / alignment * alignment;
+}
+
+std::string yes_no(std::optional<bool> value) {
+  if (!value) return "unknown";
+  return *value ? "yes" : "no";
+}
+
+std::string cuda_driver_error_string(CUresult result) {
+  const char *message = nullptr;
+  cuGetErrorString(result, &message);
+  return message ? message : "unknown CUDA error";
 }
 
 std::string cuda_visible_devices() {
@@ -86,29 +102,22 @@ const std::unordered_map<uint32_t, VHD_CORE_BOARDPROPERTY> id_to_firmware_loopba
     {0, VHD_CORE_BP_FIRMWARE_LOOPBACK_0}, {1, VHD_CORE_BP_FIRMWARE_LOOPBACK_1}};
 
 VideoMasterBase::VideoMasterBase(bool is_input, uint32_t board_index, uint32_t channel_index,
-                                 bool use_rdma, int32_t dev_id)
+                                 bool use_rdma, int32_t dev_id, RdmaType rdma_type)
     : _is_input(is_input),
       _board_index(board_index),
       _channel_index(channel_index),
       _use_rdma(use_rdma),
-      _dev_id(dev_id) {
-  if (!init_cuda_device()) return;
-
-  if (_is_igpu && _use_rdma) {
-    HOLOSCAN_LOG_WARN(
-        "RDMA requested but disabled: CUDA device {} is an integrated GPU, which does not support "
-        "RDMA through nv-p2p",
-        _dev_id);
-    _use_rdma = false;
-  }
+      _dev_id(dev_id),
+      _rdma_type(rdma_type) {
+  init_cuda_device();
 }
 
-bool VideoMasterBase::init_cuda_device() {
+void VideoMasterBase::init_cuda_device() {
   int device_count = 0;
   cudaError_t cuda_error = cudaGetDeviceCount(&device_count);
   if (cuda_error != cudaSuccess) {
     HOLOSCAN_LOG_ERROR("Failed to get the CUDA device count: {}", cudaGetErrorString(cuda_error));
-    return false;
+    return;
   }
   if (_dev_id < 0 || _dev_id >= device_count) {
     throw std::invalid_argument(
@@ -118,7 +127,7 @@ bool VideoMasterBase::init_cuda_device() {
   // Initialize CUDA context and check for errors
   if (!set_cuda_device()) {
     _is_igpu = false;  // Default to discrete GPU behavior
-    return false;
+    return;
   }
 
   cudaDeviceProp prop;
@@ -126,7 +135,7 @@ bool VideoMasterBase::init_cuda_device() {
   if (cuda_error != cudaSuccess) {
     HOLOSCAN_LOG_ERROR("Failed to get CUDA device properties: {}", cudaGetErrorString(cuda_error));
     _is_igpu = false;  // Default to discrete GPU behavior
-    return false;
+    return;
   }
 
   _is_igpu = prop.integrated;
@@ -138,28 +147,32 @@ bool VideoMasterBase::init_cuda_device() {
       "CUDA_VISIBLE_DEVICES={})",
       _dev_id, prop.name, pci_bus_id, _is_igpu, device_count, cuda_visible_devices());
   log_cuda_rdma_support();
-  return true;
 }
 
 void VideoMasterBase::log_cuda_rdma_support() const {
-  CUdevice device = 0;
-  if (cuDeviceGet(&device, _dev_id) != CUDA_SUCCESS) return;
-
   std::string dma_buf = "n/a (CUDA < 11.7)";
   std::string host_dma_buf = "n/a (CUDA < 13)";
 #if CUDA_VERSION >= 11070
-  dma_buf = cuda_device_attribute_to_string(device, CU_DEVICE_ATTRIBUTE_DMA_BUF_SUPPORTED);
+  dma_buf = yes_no(cuda_device_attribute(CU_DEVICE_ATTRIBUTE_DMA_BUF_SUPPORTED));
 #endif
 #if CUDA_VERSION >= 13000
-  host_dma_buf =
-      cuda_device_attribute_to_string(device, CU_DEVICE_ATTRIBUTE_HOST_ALLOC_DMA_BUF_SUPPORTED);
+  host_dma_buf = yes_no(cuda_device_attribute(CU_DEVICE_ATTRIBUTE_HOST_ALLOC_DMA_BUF_SUPPORTED));
 #endif
   HOLOSCAN_LOG_INFO(
       "CUDA device {} RDMA support - nv-p2p: {}, dma-buf device memory: {}, dma-buf host memory: "
       "{}",
-      _dev_id,
-      cuda_device_attribute_to_string(device, CU_DEVICE_ATTRIBUTE_GPU_DIRECT_RDMA_SUPPORTED),
+      _dev_id, yes_no(cuda_device_attribute(CU_DEVICE_ATTRIBUTE_GPU_DIRECT_RDMA_SUPPORTED)),
       dma_buf, host_dma_buf);
+}
+
+std::optional<bool> VideoMasterBase::cuda_device_attribute(CUdevice_attribute attribute) const {
+  CUdevice device = 0;
+  int value = 0;
+  if (cuDeviceGet(&device, _dev_id) != CUDA_SUCCESS ||
+      cuDeviceGetAttribute(&value, attribute, device) != CUDA_SUCCESS) {
+    return std::nullopt;
+  }
+  return value != 0;
 }
 
 bool VideoMasterBase::set_cuda_device() {
@@ -215,12 +228,12 @@ bool VideoMasterBase::configure_board() {
 
 void VideoMasterBase::log_board_rdma_capabilities() {
 #ifdef HOLOSCAN_VIDEOMASTER_HAS_RDMA_CAP
-  const std::string nv_p2p = board_capability_to_string(VHD_CORE_BOARD_CAP_RDMA_COMPATIBLE);
+  const std::string nv_p2p = yes_no(board_capability(VHD_CORE_BOARD_CAP_RDMA_COMPATIBLE));
 #else
   const std::string nv_p2p = "unknown (VideoMaster SDK < 6.35)";
 #endif
 #ifdef HOLOSCAN_VIDEOMASTER_HAS_DMABUF
-  const std::string dma_buf = board_capability_to_string(VHD_CORE_BOARD_CAP_DMABUF_COMPATIBLE);
+  const std::string dma_buf = yes_no(board_capability(VHD_CORE_BOARD_CAP_DMABUF_COMPATIBLE));
 #else
   const std::string dma_buf = "no (operator built with VideoMaster SDK < 6.39)";
 #endif
@@ -228,12 +241,38 @@ void VideoMasterBase::log_board_rdma_capabilities() {
                     dma_buf);
 }
 
-std::string VideoMasterBase::board_capability_to_string(ULONG capability) {
+std::optional<bool> VideoMasterBase::board_capability(ULONG capability) {
   ULONG value = FALSE;
-  Deltacast::Helper::ApiSuccess success{
-      VHD_GetBoardCapability(*board_handle(), capability, &value)};
-  if (!success) return "unknown (" + Deltacast::Helper::enum_to_string(success.error_code()) + ")";
-  return value ? "yes" : "no";
+  if (VHD_GetBoardCapability(*board_handle(), capability, &value) != VHDERR_NOERROR) {
+    return std::nullopt;
+  }
+  return value != FALSE;
+}
+
+void VideoMasterBase::select_rdma_path() {
+  if (!_use_rdma) return;
+  RdmaSelection selection = holoscan::ops::select_rdma_path(_rdma_type, query_rdma_support());
+  if (selection.path == RdmaPath::kNone) {
+    throw std::runtime_error(fmt::format("RDMA requested but unavailable on CUDA device {}: {}",
+                                         _dev_id, selection.unavailable_reason));
+  }
+  _rdma_path = selection.path;
+  HOLOSCAN_LOG_INFO("RDMA through {} selected", rdma_path_name(_rdma_path));
+}
+
+RdmaSupport VideoMasterBase::query_rdma_support() {
+  RdmaSupport support;
+  support.integrated_gpu = _is_igpu;
+#ifdef HOLOSCAN_VIDEOMASTER_HAS_RDMA_CAP
+  support.board_nvidia_p2p = board_capability(VHD_CORE_BOARD_CAP_RDMA_COMPATIBLE);
+#endif
+#ifdef HOLOSCAN_VIDEOMASTER_DMABUF_RDMA
+  support.dma_buf_built = true;
+  support.board_dma_buf = board_capability(VHD_CORE_BOARD_CAP_DMABUF_COMPATIBLE).value_or(false);
+  support.device_dma_buf =
+      cuda_device_attribute(CU_DEVICE_ATTRIBUTE_DMA_BUF_SUPPORTED).value_or(false);
+#endif
+  return support;
 }
 
 bool VideoMasterBase::open_stream() {
@@ -341,8 +380,8 @@ bool VideoMasterBase::configure_stream() {
 bool VideoMasterBase::init_buffers() {
   HOLOSCAN_LOG_INFO("Initializing {} buffers", _is_input ? "input" : "output");
   if (_use_rdma) {
-    HOLOSCAN_LOG_INFO("RDMA enabled: video buffers in CUDA device {} memory, shared through nv-p2p",
-                      _dev_id);
+    HOLOSCAN_LOG_INFO("RDMA enabled: video buffers in CUDA device {} memory, shared through {}",
+                      _dev_id, rdma_path_name(_rdma_path));
   } else {
     HOLOSCAN_LOG_INFO("RDMA disabled: video buffers in host memory, copied to/from CUDA device {}",
                       _dev_id);
@@ -392,6 +431,8 @@ bool VideoMasterBase::init_buffers() {
             HOLOSCAN_LOG_ERROR("CUDA host allocation failed: {}", cudaGetErrorString(cuda_error));
             return false;
           }
+        } else if (buffer_type_index == video_information->get_buffer_type() && _use_rdma) {
+          if (!allocate_rdma_buffer(slot_index, buffer_sizes[buffer_type_index])) return false;
         } else {
           HOLOSCAN_LOG_DEBUG(
               "Trying to allocate Slot {}, Buffer type {}: "
@@ -439,6 +480,9 @@ bool VideoMasterBase::init_buffers() {
                                                         : nullptr);
       }
       desc.RDMAEnabled = (buffer_type_index == video_information->get_buffer_type() && _use_rdma);
+      if (desc.RDMAEnabled && _rdma_path == RdmaPath::kDmaBuf) {
+        set_dma_buf_descriptor(desc, slot_index);
+      }
       HOLOSCAN_LOG_DEBUG("  Buffer type {}: ptr={}, RDMA={}", buffer_type_index,
                          (void *)desc.pBuffer, desc.RDMAEnabled);
 
@@ -466,8 +510,60 @@ bool VideoMasterBase::init_buffers() {
   return true;
 }
 
+bool VideoMasterBase::allocate_rdma_buffer(uint32_t slot_index, ULONG size) {
+  BYTE *&buffer = gpu_buffers[slot_index][video_information->get_buffer_type()];
+  const size_t aligned_size = align_up(size, RDMA_BUFFER_ALIGNMENT);
+  cudaError_t cuda_error = cudaMalloc(&buffer, aligned_size);
+  if (cuda_error != cudaSuccess) {
+    HOLOSCAN_LOG_ERROR("CUDA device allocation failed: {}", cudaGetErrorString(cuda_error));
+    return false;
+  }
+  if (reinterpret_cast<uintptr_t>(buffer) % RDMA_BUFFER_ALIGNMENT != 0) {
+    HOLOSCAN_LOG_ERROR("CUDA buffer {} is not aligned on {} bytes as required for RDMA",
+                       static_cast<void *>(buffer), RDMA_BUFFER_ALIGNMENT);
+    return false;
+  }
+  // Disables the CUDA copy optimizations that could race with the board DMA.
+  unsigned int sync_memops = 1;
+  CUresult result = cuPointerSetAttribute(&sync_memops, CU_POINTER_ATTRIBUTE_SYNC_MEMOPS,
+                                          reinterpret_cast<CUdeviceptr>(buffer));
+  if (result != CUDA_SUCCESS) {
+    HOLOSCAN_LOG_ERROR("Failed to set SYNC_MEMOPS on the RDMA buffer: {}",
+                       cuda_driver_error_string(result));
+    return false;
+  }
+  if (_rdma_path == RdmaPath::kDmaBuf) return export_dma_buf(slot_index, buffer, aligned_size);
+  return true;
+}
+
+bool VideoMasterBase::export_dma_buf(uint32_t slot_index, BYTE *buffer, size_t size) {
+#ifdef HOLOSCAN_VIDEOMASTER_DMABUF_RDMA
+  int fd = -1;
+  CUresult result = cuMemGetHandleForAddressRange(&fd, reinterpret_cast<CUdeviceptr>(buffer), size,
+                                                  CU_MEM_RANGE_HANDLE_TYPE_DMA_BUF_FD, 0);
+  if (result != CUDA_SUCCESS) {
+    HOLOSCAN_LOG_ERROR("Failed to export the RDMA buffer as a dma-buf: {}",
+                       cuda_driver_error_string(result));
+    return false;
+  }
+  _dma_buf_fds[slot_index].reset(fd);
+  return true;
+#else
+  return false;
+#endif
+}
+
+void VideoMasterBase::set_dma_buf_descriptor(VHD_APPLICATION_BUFFER_DESCRIPTOR &desc,
+                                             uint32_t slot_index) const {
+#ifdef HOLOSCAN_VIDEOMASTER_DMABUF_RDMA
+  desc.Type = VHD_APPLICATION_BUFFER_DESCRIPTOR_TYPE_DMABUF;
+  desc.Descriptor.DmaBuf.Fd = _dma_buf_fds[slot_index].get();
+#endif
+}
+
 void VideoMasterBase::free_buffers() {
   HOLOSCAN_LOG_DEBUG("Freeing buffers");
+  for (auto &fd : _dma_buf_fds) fd.reset();
 
   // Free GPU buffers (always allocated)
   for (int slot_index = 0; slot_index < gpu_buffers.size(); slot_index++) {

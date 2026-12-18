@@ -47,6 +47,8 @@ endif()
 add_library(videomaster SHARED
   videomaster_base.hpp
   videomaster_base.cpp
+  videomaster_rdma.hpp
+  videomaster_rdma.cpp
   videomaster_source.hpp
   videomaster_source.cpp
   videomaster_transmitter.hpp
