@@ -115,6 +115,11 @@ VideoMasterBase::VideoMasterBase(bool is_input, uint32_t board_index, uint32_t c
   init_cuda_device();
 }
 
+VideoMasterBase::~VideoMasterBase() {
+  _stream_handle.reset();
+  free_buffers();
+}
+
 void VideoMasterBase::init_cuda_device() {
   int device_count = 0;
   cudaError_t cuda_error = cudaGetDeviceCount(&device_count);

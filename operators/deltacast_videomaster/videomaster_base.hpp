@@ -37,6 +37,7 @@ class VideoMasterBase {
  public:
   VideoMasterBase(bool is_input, uint32_t board_index, uint32_t channel_index,
                   bool use_rdma = false, int32_t dev_id = 0, RdmaType rdma_type = RdmaType::kAuto);
+  ~VideoMasterBase();
 
   static constexpr uint32_t SLOT_TIMEOUT = 100;
   static constexpr uint32_t NB_SLOTS = 4;

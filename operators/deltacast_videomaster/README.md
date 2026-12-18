@@ -13,7 +13,7 @@ Hardware-free builds and tests run the real operators against the bundled mock V
 
 To target real hardware:
 
-- VideoMaster SDK from DELTACAST (≥ 6.25).
+- VideoMaster SDK from DELTACAST (≥ 6.25, ≥ 6.39 for GPUDirect RDMA through dma-buf).
 - A compatible DELTACAST capture card.
 - The DELTACAST driver, so the card is discoverable at runtime.
 
@@ -28,7 +28,7 @@ The following parameters can be configured for this operator:
 | Parameter     | Type     | Description                                                                                          | Default |
 | ------------- | -------- | ---------------------------------------------------------------------------------------------------- | ------- |
 | `board`       | uint32_t | Index of the DELTACAST.TV board to use as source                                                     | 0       |
-| `rdma`        | bool     | Enable RDMA for video input (DELTACAST driver must be compiled with RDMA enabled to use this option) | false   |
+| `rdma`        | bool     | Use GPUDirect RDMA for the video buffers (see [GPUDirect RDMA](#gpudirect-rdma))                     | false   |
 | `dev_id`      | int32_t  | Index of the CUDA device used for the video buffers (see `CUDA_VISIBLE_DEVICES`)                     | 0       |
 | `rdma_type`   | string   | RDMA path when `rdma` is enabled: `auto`, `nvidia_p2p` or `dmabuf`                                   | auto    |
 | `input`       | uint32_t | Index of the RX channel to use on the selected board                                                 | 0       |
@@ -44,7 +44,7 @@ The following parameters can be configured for this operator:
 | Parameter        | Type     | Description                                                                                          | Default |
 | ---------------- | -------- | ---------------------------------------------------------------------------------------------------- | ------- |
 | `board`          | uint32_t | Index of the DELTACAST.TV board to use as source                                                     | 0       |
-| `rdma`           | bool     | Enable RDMA for video input (DELTACAST driver must be compiled with RDMA enabled to use this option) | false   |
+| `rdma`           | bool     | Use GPUDirect RDMA for the video buffers (see [GPUDirect RDMA](#gpudirect-rdma))                     | false   |
 | `dev_id`         | int32_t  | Index of the CUDA device used for the video buffers (see `CUDA_VISIBLE_DEVICES`)                     | 0       |
 | `rdma_type`      | string   | RDMA path when `rdma` is enabled: `auto`, `nvidia_p2p` or `dmabuf`                                   | auto    |
 | `output`         | uint32_t | Index of the TX channel to use on the selected board                                                 | 0       |
@@ -53,6 +53,40 @@ The following parameters can be configured for this operator:
 | `progressive`    | bool     | interleaved or progressive                                                                           | true    |
 | `framerate`      | uint32_t | The framerate of the output stream                                                                   | 60      |
 | `enable_overlay` | bool     | Is overlay provided by the card or not                                                               | false   |
+
+## GPUDirect RDMA
+
+With `rdma: true`, the board transfers the video frames directly to or from GPU memory, without a
+copy through host memory. Two paths exist:
+
+| Path | GPU | Memory | Requirements |
+| ---- | --- | ------ | ------------ |
+| nv-p2p | Discrete | CUDA device memory | DELTACAST driver installed in `rdma` or `rdma-nogpl` mode (see `switch-delta-driver-mode`), NVIDIA driver with the nv-p2p API (not available on NVIDIA SoCs such as IGX Thor) |
+| dma-buf | Discrete | CUDA device memory | VideoMaster SDK ≥ 6.39, DELTACAST driver in `standard` or `rdma` mode, CUDA ≥ 11.7, NVIDIA open kernel modules |
+| dma-buf | Integrated (IGX Thor) | Pinned host memory used by the GPU without copy | VideoMaster SDK ≥ 6.39, DELTACAST driver in `standard` or `rdma` mode, CUDA ≥ 13 |
+
+`rdma_type` selects the path. `auto` uses nv-p2p with a discrete GPU when the board driver supports
+it, and dma-buf otherwise, so existing nv-p2p setups keep the same path. `nvidia_p2p` and `dmabuf` force a path. When
+`rdma` is enabled and the requested path is not available, the operator fails at start with the
+reason (board capability, CUDA device attribute, integrated GPU, or a build without dma-buf support).
+
+The operator logs the CUDA device it uses, the RDMA support of the device and of the board, and the
+selected path.
+
+### Selecting the GPU
+
+`dev_id` is the index of the CUDA device, among the devices visible to the process. On IGX Thor,
+CUDA exposes a single GPU per process: the integrated GPU by default, or the discrete GPU when
+`CUDA_VISIBLE_DEVICES` is set to its UUID (given by `nvidia-smi -L`):
+
+```bash
+CUDA_VISIBLE_DEVICES=GPU-xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx ./deltacast_receiver
+```
+
+Holoviz can only display on the GPU that drives the desktop. On IGX Thor, the desktop runs on the
+integrated GPU by default; see the
+[IGX dGPU support guide](https://docs.nvidia.com/igx/user-guide/latest/SW/gpu/dgpu-support.html) to
+move it to the discrete GPU.
 
 ## Building the operator
 
