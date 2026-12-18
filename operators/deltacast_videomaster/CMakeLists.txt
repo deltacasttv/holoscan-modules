@@ -28,6 +28,15 @@ FetchContent_MakeAvailable(VideoMasterAPIHelper)
 
 find_package(VideoMasterHD REQUIRED)
 
+# GPUDirect RDMA through Linux dma-buf needs VideoMaster SDK 6.39 or later.
+if(VideoMasterHD_VERSION VERSION_GREATER_EQUAL 6.39)
+  set(HOLOSCAN_VIDEOMASTER_HAS_DMABUF TRUE)
+  message(STATUS "VideoMasterHD ${VideoMasterHD_VERSION}: dma-buf RDMA enabled")
+else()
+  set(HOLOSCAN_VIDEOMASTER_HAS_DMABUF FALSE)
+  message(STATUS "VideoMasterHD ${VideoMasterHD_VERSION}: dma-buf RDMA disabled (needs 6.39+)")
+endif()
+
 add_library(videomaster SHARED
   videomaster_base.hpp
   videomaster_base.cpp
@@ -42,6 +51,9 @@ target_include_directories(videomaster INTERFACE ${CMAKE_CURRENT_SOURCE_DIR})
 # Propagate the compile guard so consumers (#ifdef DELTACAST_VIDEOMASTER in main.cpp)
 # pick it up automatically when they link this target.
 target_compile_definitions(videomaster INTERFACE DELTACAST_VIDEOMASTER)
+if(HOLOSCAN_VIDEOMASTER_HAS_DMABUF)
+  target_compile_definitions(videomaster PRIVATE HOLOSCAN_VIDEOMASTER_HAS_DMABUF=1)
+endif()
 target_link_libraries(videomaster
   PUBLIC
     VideoMasterAPIHelper
