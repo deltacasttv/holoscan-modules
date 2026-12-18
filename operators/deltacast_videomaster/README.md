@@ -96,6 +96,25 @@ See [Building from Source](../../README.md#building-from-source) in the top-leve
 
 ## Tests
 
+Hardware validation on IGX Thor (integrated GPU and RTX PRO 6000 discrete GPU) with a DELTA-12G-elp-key 11,
+VideoMaster SDK 6.39 and Holoscan SDK 4.6, SDI 1080p60. `endoscopy_tool_tracking` is the Python application
+of the HoloHub `archive-4x` branch, without overlay:
+
+| Application             | GPU        | Configuration                       | Result |
+| ----------------------- | ---------- | ----------------------------------- | ------ |
+| deltacast_transmitter   | Integrated | TX0 / ~~RDMA~~                      | PASSED |
+| deltacast_transmitter   | Integrated | TX0 / RDMA (dma-buf, host memory)   | PASSED |
+| deltacast_transmitter   | Discrete   | TX0 / ~~RDMA~~                      | PASSED |
+| deltacast_transmitter   | Discrete   | TX0 / RDMA (dma-buf, device memory) | PASSED |
+| deltacast_receiver      | Integrated | RX0 / ~~RDMA~~                      | PASSED |
+| deltacast_receiver      | Integrated | RX0 / RDMA (dma-buf, host memory)   | PASSED |
+| deltacast_receiver      | Discrete   | RX0 / ~~RDMA~~                      | PASSED |
+| deltacast_receiver      | Discrete   | RX0 / RDMA (dma-buf, device memory) | PASSED |
+| endoscopy_tool_tracking | Integrated | RX0 / ~~RDMA~~                      | PASSED |
+| endoscopy_tool_tracking | Integrated | RX0 / RDMA (dma-buf, host memory)   | PASSED |
+| endoscopy_tool_tracking | Discrete   | RX0 / ~~RDMA~~                      | PASSED |
+| endoscopy_tool_tracking | Discrete   | RX0 / RDMA (dma-buf, device memory) | PASSED |
+
 Hardware validation last performed with the DELTACAST VideoMaster SDK `6.32` and Holoscan SDK 4.2. The minimum-required Holoscan SDK is now 4.6 (see [`metadata.json`](metadata.json)); these scenarios have not yet been re-validated on 4.6 hardware.
 
 | Application             | Device                  | Configuration                       | Holoscan SDK 4.2 |

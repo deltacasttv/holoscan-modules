@@ -200,8 +200,11 @@ void VideoMasterSourceOp::transmit_buffer_data(void* buffer, uint32_t buffer_siz
   auto color_planes = color_format.getDefaultColorPlanes(format->width, format->height);
   nvidia::gxf::VideoBufferInfo info{format->width, format->height, video_type.value, color_planes,
                                     nvidia::gxf::SurfaceLayout::GXF_SURFACE_LAYOUT_PITCH_LINEAR};
-  auto storage_type = _video_master_base->is_igpu() ? nvidia::gxf::MemoryStorageType::kHost
-                                                    : nvidia::gxf::MemoryStorageType::kDevice;
+  // On an integrated GPU, the RDMA buffers are mapped pinned host memory: with unified addressing,
+  // their host pointer is also their device pointer, so the GPU reads them without a copy.
+  auto storage_type = _video_master_base->is_igpu() && !_video_master_base->use_rdma()
+                          ? nvidia::gxf::MemoryStorageType::kHost
+                          : nvidia::gxf::MemoryStorageType::kDevice;
   video_buffer.value()->wrapMemory(info, buffer_size, storage_type, buffer, nullptr);
 
   auto result = nvidia::gxf::Entity(std::move(video_output.value()));
