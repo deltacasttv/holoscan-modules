@@ -70,10 +70,11 @@ class PyVideoMasterSourceOp : public VideoMasterSourceOp {
   PyVideoMasterSourceOp(Fragment* fragment, const py::args& args, bool rdma = false,
                         uint32_t board = 0, uint32_t input = 0, uint32_t width = 1920,
                         uint32_t height = 1080, bool progressive = true, uint32_t framerate = 60,
-                        const std::string& name = "videomaster_source")
+                        int32_t dev_id = 0, const std::string& name = "videomaster_source")
       : VideoMasterSourceOp(ArgList{Arg{"rdma", rdma}, Arg{"board", board}, Arg{"input", input},
                                     Arg{"width", width}, Arg{"height", height},
-                                    Arg{"progressive", progressive}, Arg{"framerate", framerate}}) {
+                                    Arg{"progressive", progressive}, Arg{"framerate", framerate},
+                                    Arg{"dev_id", dev_id}}) {
     add_positional_condition_and_resource_args(this, args);
     name_ = name;
     fragment_ = fragment;
@@ -92,11 +93,12 @@ class PyVideoMasterTransmitterOp : public VideoMasterTransmitterOp {
                              uint32_t board = 0, uint32_t output = 0, uint32_t width = 1920,
                              uint32_t height = 1080, bool progressive = true,
                              uint32_t framerate = 60, bool enable_overlay = false,
+                             int32_t dev_id = 0,
                              const std::string& name = "videomaster_transmitter")
-      : VideoMasterTransmitterOp(
-            ArgList{Arg{"rdma", rdma}, Arg{"board", board}, Arg{"output", output},
-                    Arg{"width", width}, Arg{"height", height}, Arg{"progressive", progressive},
-                    Arg{"framerate", framerate}, Arg{"enable_overlay", enable_overlay}}) {
+      : VideoMasterTransmitterOp(ArgList{
+            Arg{"rdma", rdma}, Arg{"board", board}, Arg{"output", output}, Arg{"width", width},
+            Arg{"height", height}, Arg{"progressive", progressive}, Arg{"framerate", framerate},
+            Arg{"enable_overlay", enable_overlay}, Arg{"dev_id", dev_id}}) {
     add_positional_condition_and_resource_args(this, args);
     name_ = name;
     fragment_ = fragment;
@@ -118,9 +120,9 @@ PYBIND11_MODULE(_videomaster, m) {
              std::shared_ptr<VideoMasterSourceOp>>(
       m, "VideoMasterSourceOp", doc::VideoMasterSourceOp::doc_VideoMasterSourceOp)
       .def(py::init<Fragment*, const py::args&, bool, uint32_t, uint32_t, uint32_t, uint32_t, bool,
-                    uint32_t, const std::string&>(),
-           "fragment"_a, "rdma"_a = false, "board"_a = "0"s, "input"_a = "0"s, "width"_a = "0"s,
-           "height"_a = "0"s, "progressive"_a = true, "framerate"_a = "60"s,
+                    uint32_t, int32_t, const std::string&>(),
+           "fragment"_a, "rdma"_a = false, "board"_a = 0u, "input"_a = 0u, "width"_a = 1920u,
+           "height"_a = 1080u, "progressive"_a = true, "framerate"_a = 60u, "dev_id"_a = 0,
            "name"_a = "videomaster_source"s,
            doc::VideoMasterSourceOp::doc_VideoMasterSourceOp_python)
       .def("initialize", &VideoMasterSourceOp::initialize, doc::VideoMasterSourceOp::doc_initialize)
@@ -130,10 +132,10 @@ PYBIND11_MODULE(_videomaster, m) {
              std::shared_ptr<VideoMasterTransmitterOp>>(
       m, "VideoMasterTransmitterOp", doc::VideoMasterTransmitterOp::doc_VideoMasterTransmitterOp)
       .def(py::init<Fragment*, const py::args&, bool, uint32_t, uint32_t, uint32_t, uint32_t, bool,
-                    uint32_t, bool, const std::string&>(),
-           "fragment"_a, "rdma"_a = false, "board"_a = "0"s, "output"_a = "0"s, "width"_a = "0"s,
-           "height"_a = "0"s, "progressive"_a = true, "framerate"_a = "60"s,
-           "enable_overlay"_a = false, "name"_a = "videomaster_transmitter"s,
+                    uint32_t, bool, int32_t, const std::string&>(),
+           "fragment"_a, "rdma"_a = false, "board"_a = 0u, "output"_a = 0u, "width"_a = 1920u,
+           "height"_a = 1080u, "progressive"_a = true, "framerate"_a = 60u,
+           "enable_overlay"_a = false, "dev_id"_a = 0, "name"_a = "videomaster_transmitter"s,
            doc::VideoMasterTransmitterOp::doc_VideoMasterTransmitterOp)
       .def("initialize", &VideoMasterTransmitterOp::initialize,
            doc::VideoMasterTransmitterOp::doc_initialize)

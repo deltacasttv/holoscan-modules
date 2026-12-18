@@ -28,6 +28,13 @@ FetchContent_MakeAvailable(VideoMasterAPIHelper)
 
 find_package(VideoMasterHD REQUIRED)
 
+# VHD_CORE_BOARD_CAP_RDMA_COMPATIBLE (nv-p2p board capability) exists since VideoMaster SDK 6.35.
+if(VideoMasterHD_VERSION VERSION_GREATER_EQUAL 6.35)
+  set(HOLOSCAN_VIDEOMASTER_HAS_RDMA_CAP TRUE)
+else()
+  set(HOLOSCAN_VIDEOMASTER_HAS_RDMA_CAP FALSE)
+endif()
+
 # GPUDirect RDMA through Linux dma-buf needs VideoMaster SDK 6.39 or later.
 if(VideoMasterHD_VERSION VERSION_GREATER_EQUAL 6.39)
   set(HOLOSCAN_VIDEOMASTER_HAS_DMABUF TRUE)
@@ -51,6 +58,9 @@ target_include_directories(videomaster INTERFACE ${CMAKE_CURRENT_SOURCE_DIR})
 # Propagate the compile guard so consumers (#ifdef DELTACAST_VIDEOMASTER in main.cpp)
 # pick it up automatically when they link this target.
 target_compile_definitions(videomaster INTERFACE DELTACAST_VIDEOMASTER)
+if(HOLOSCAN_VIDEOMASTER_HAS_RDMA_CAP)
+  target_compile_definitions(videomaster PRIVATE HOLOSCAN_VIDEOMASTER_HAS_RDMA_CAP=1)
+endif()
 if(HOLOSCAN_VIDEOMASTER_HAS_DMABUF)
   target_compile_definitions(videomaster PRIVATE HOLOSCAN_VIDEOMASTER_HAS_DMABUF=1)
 endif()

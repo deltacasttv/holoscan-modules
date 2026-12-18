@@ -23,6 +23,7 @@ deltacast:
   board: 0
   input: 0
   rdma: false
+  dev_id: 0  # CUDA device index (see CUDA_VISIBLE_DEVICES)
 
 format_converter:
   in_dtype: "rgb888"

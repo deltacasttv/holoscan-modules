@@ -60,6 +60,7 @@ class DeltacastReceiverApp(Application):
             height=height,
             progressive=deltacast_kwargs.get("progressive", True),
             framerate=deltacast_kwargs.get("framerate", 30),
+            dev_id=deltacast_kwargs.get("dev_id", 0),
         )
 
         # Format converter to prepare for visualization

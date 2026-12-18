@@ -15,6 +15,7 @@ TEST(VideoMasterOperators, SourceOpCanBeCreated) {
   ASSERT_NE(op, nullptr);
   EXPECT_EQ(op->name(), "source");
   EXPECT_NE(op->spec()->outputs().find("signal"), op->spec()->outputs().end());
+  EXPECT_NE(op->spec()->params().find("dev_id"), op->spec()->params().end());
 }
 
 TEST(VideoMasterOperators, TransmitterOpCanBeCreated) {
@@ -23,4 +24,5 @@ TEST(VideoMasterOperators, TransmitterOpCanBeCreated) {
   ASSERT_NE(op, nullptr);
   EXPECT_EQ(op->name(), "transmitter");
   EXPECT_NE(op->spec()->inputs().find("source"), op->spec()->inputs().end());
+  EXPECT_NE(op->spec()->params().find("dev_id"), op->spec()->params().end());
 }

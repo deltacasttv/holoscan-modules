@@ -29,6 +29,7 @@ The following parameters can be configured for this operator:
 | ------------- | -------- | ---------------------------------------------------------------------------------------------------- | ------- |
 | `board`       | uint32_t | Index of the DELTACAST.TV board to use as source                                                     | 0       |
 | `rdma`        | bool     | Enable RDMA for video input (DELTACAST driver must be compiled with RDMA enabled to use this option) | false   |
+| `dev_id`      | int32_t  | Index of the CUDA device used for the video buffers (see `CUDA_VISIBLE_DEVICES`)                     | 0       |
 | `input`       | uint32_t | Index of the RX channel to use on the selected board                                                 | 0       |
 | `width`       | uint32_t | Width of the input stream                                                                            | 1920    |
 | `height`      | uint32_t | Height of the input stream                                                                           | 1080    |
@@ -43,6 +44,7 @@ The following parameters can be configured for this operator:
 | ---------------- | -------- | ---------------------------------------------------------------------------------------------------- | ------- |
 | `board`          | uint32_t | Index of the DELTACAST.TV board to use as source                                                     | 0       |
 | `rdma`           | bool     | Enable RDMA for video input (DELTACAST driver must be compiled with RDMA enabled to use this option) | false   |
+| `dev_id`         | int32_t  | Index of the CUDA device used for the video buffers (see `CUDA_VISIBLE_DEVICES`)                     | 0       |
 | `output`         | uint32_t | Index of the TX channel to use on the selected board                                                 | 0       |
 | `width`          | uint32_t | The width of the output stream                                                                       | 1920    |
 | `height`         | uint32_t | The height of the output stream                                                                      | 1080    |

@@ -51,6 +51,9 @@ PYDOC(VideoMasterSourceOp_python, R"doc(
         Whether or not the video is an interlaced format. Default value is ``True``.
     framerate : int, optional
         Frame rate of the video stream. Default value is ``60``.
+    dev_id : int, optional
+        Index of the CUDA device used for the video buffers (see ``CUDA_VISIBLE_DEVICES``).
+        Default value is ``0``.
     name : str, optional
         The name of the operator.
     )doc")
@@ -100,6 +103,9 @@ PYDOC(VideoMasterTransmitterOp_python, R"doc(
         Whether or not the video is an interlaced format. Default value is ``True``.
     framerate : int, optional
         Frame rate of the video stream. Default value is ``60``.
+    dev_id : int, optional
+        Index of the CUDA device used for the video buffers (see ``CUDA_VISIBLE_DEVICES``).
+        Default value is ``0``.
     enable_overlay : bool, optional
         Boolean indicating whether an overlay processing is done by the board or not. Default value is ``False``.
     name : str, optional

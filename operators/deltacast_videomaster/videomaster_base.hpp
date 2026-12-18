@@ -31,7 +31,7 @@ namespace holoscan::ops {
 class VideoMasterBase {
  public:
   VideoMasterBase(bool is_input, uint32_t board_index, uint32_t channel_index,
-                  bool use_rdma = false);
+                  bool use_rdma = false, int32_t dev_id = 0);
 
   static constexpr uint32_t SLOT_TIMEOUT = 100;
   static constexpr uint32_t NB_SLOTS = 4;
@@ -45,10 +45,13 @@ class VideoMasterBase {
   void stop_stream();
   bool signal_present();
   bool set_loopback_state(bool state);
+  // The CUDA device is per thread, and operator methods run on scheduler threads.
+  bool set_cuda_device();
 
   Deltacast::Helper::BoardHandle& board_handle() { return *_board_handle; }
   Deltacast::Helper::StreamHandle& stream_handle() { return *_stream_handle; }
   const bool is_igpu() const { return _is_igpu; }
+  bool use_rdma() const { return _use_rdma; }
 
   std::unique_ptr<Deltacast::Helper::VideoInformation> video_information;
   std::array<std::vector<BYTE*>, NB_SLOTS> gpu_buffers;
@@ -63,7 +66,12 @@ class VideoMasterBase {
   uint32_t _board_index;
   uint32_t _channel_index;
   bool _use_rdma;
+  int32_t _dev_id;
 
+  bool init_cuda_device();
+  void log_cuda_rdma_support() const;
+  void log_board_rdma_capabilities();
+  std::string board_capability_to_string(ULONG capability);
   void free_buffers();
   std::unique_ptr<Deltacast::Helper::BoardHandle> _board_handle;
   std::unique_ptr<Deltacast::Helper::StreamHandle> _stream_handle;

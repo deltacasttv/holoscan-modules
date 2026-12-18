@@ -49,6 +49,7 @@ class VideoMasterTransmitterOp : public holoscan::Operator {
 
   Parameter<holoscan::IOSpec*> _source;
   Parameter<bool> _use_rdma;
+  Parameter<int32_t> _dev_id;
   Parameter<uint32_t> _board_index;
   Parameter<uint32_t> _channel_index;
   Parameter<uint32_t> _width;
