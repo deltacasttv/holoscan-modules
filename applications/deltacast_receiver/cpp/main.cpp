@@ -41,7 +41,9 @@ class App : public holoscan::Application {
         Arg("input") = from_config("deltacast.input").as<uint32_t>(), Arg("width") = width,
         Arg("height") = height,
         Arg("progressive") = from_config("deltacast.progressive").as<bool>(),
-        Arg("framerate") = from_config("deltacast.framerate").as<uint32_t>());
+        Arg("framerate") = from_config("deltacast.framerate").as<uint32_t>(),
+        Arg("dev_id") = deltacast_config_or<int32_t>("dev_id", 0),
+        Arg("rdma_type") = deltacast_config_or<std::string>("rdma_type", "auto"));
 
     auto drop_alpha_channel_converter = make_operator<ops::FormatConverterOp>(
         "drop_alpha_channel_converter", from_config("drop_alpha_channel_converter"),
@@ -62,6 +64,15 @@ class App : public holoscan::Application {
     add_flow(source, drop_alpha_channel_converter);
     add_flow(drop_alpha_channel_converter, format_converter);
     add_flow(format_converter, visualizer, {{"", "receivers"}});
+  }
+
+ private:
+  template <typename T>
+  T deltacast_config_or(const std::string& name, const T& default_value) {
+    for (const auto& node : config().yaml_nodes()) {
+      if (node["deltacast"][name]) return node["deltacast"][name].template as<T>();
+    }
+    return default_value;
   }
 };
 

@@ -67,6 +67,10 @@ void VideoMasterTransmitterOp::setup(OperatorSpec& spec) {
   auto& source = spec.input<gxf::Entity>("source");
 
   spec.param(_use_rdma, "rdma", "Use RDMA", "Specifies whether RDMA should be used.", false);
+  spec.param(_dev_id, "dev_id", "CUDA device",
+             "Index of the CUDA device used for the video buffers (see CUDA_VISIBLE_DEVICES).", 0);
+  spec.param(_rdma_type, "rdma_type", "RDMA type",
+             "RDMA path when rdma is enabled: auto, nvidia_p2p or dmabuf.", std::string("auto"));
   spec.param(_board_index, "board", "Board", "Index of the Deltacast.TV board to use.", 0u);
   spec.param(_channel_index, "output", "Output", "Index of the output channel to use.", 0u);
   spec.param(_width, "width", "Width", "Width of the video frames to send.", 1920u);
@@ -82,14 +86,16 @@ void VideoMasterTransmitterOp::setup(OperatorSpec& spec) {
 void VideoMasterTransmitterOp::initialize() {
   Operator::initialize();
   _has_lost_signal = false;
-  _video_master_base =
-      std::make_unique<VideoMasterBase>(false, _board_index, _channel_index, _use_rdma);
+  _video_master_base = std::make_unique<VideoMasterBase>(
+      false, _board_index, _channel_index, _use_rdma, _dev_id, parse_rdma_type(_rdma_type));
 }
 
 void VideoMasterTransmitterOp::start() {
   HOLOSCAN_LOG_INFO("Starting VideoMaster Transmitter on board {} channel {}", _board_index,
                     _channel_index);
+  if (!_video_master_base->set_cuda_device()) throw std::runtime_error("Failed to set CUDA device");
   if (!_video_master_base->configure_board()) throw std::runtime_error("Failed to configure board");
+  _video_master_base->select_rdma_path();
   if (!_video_master_base->open_stream()) throw std::runtime_error("Failed to open stream");
 
   if (!_overlay) {
@@ -124,6 +130,7 @@ void VideoMasterTransmitterOp::compute(InputContext& op_input, OutputContext& op
                                        ExecutionContext& context) {
   HOLOSCAN_LOG_DEBUG("VideoMasterTransmitterOp::compute() - Starting compute cycle {}",
                      _slot_count);
+  if (!_video_master_base->set_cuda_device()) throw std::runtime_error("Failed to set CUDA device");
   auto source = op_input.receive<gxf::Entity>("source");
   if (!source) {
     throw std::runtime_error("Failed to receive source");
@@ -220,7 +227,8 @@ void VideoMasterTransmitterOp::compute(InputContext& op_input, OutputContext& op
   HOLOSCAN_LOG_DEBUG(
       "Copying data to buffer - tensor size: {}, buffer size: {}, "
       "copy type: {}",
-      tensor->nbytes(), buffer_size, (_use_rdma ? "DeviceToDevice" : "DeviceToHost"));
+      tensor->nbytes(), buffer_size,
+      (_video_master_base->video_buffers_in_device_memory() ? "DeviceToDevice" : "DeviceToHost"));
 
   // Validate that tensor size does not exceed buffer size before copying
   if (tensor->nbytes() > buffer_size) {
@@ -231,7 +239,8 @@ void VideoMasterTransmitterOp::compute(InputContext& op_input, OutputContext& op
 
   cudaError_t cuda_result =
       cudaMemcpy(buffer, tensor->data(), tensor->nbytes(),
-                 (_use_rdma ? cudaMemcpyDeviceToDevice : cudaMemcpyDeviceToHost));
+                 (_video_master_base->video_buffers_in_device_memory() ? cudaMemcpyDeviceToDevice
+                                                                       : cudaMemcpyDeviceToHost));
   if (cuda_result != cudaSuccess) {
     HOLOSCAN_LOG_ERROR("CUDA memcpy failed: {}", cudaGetErrorString(cuda_result));
     return;
@@ -250,6 +259,7 @@ void VideoMasterTransmitterOp::compute(InputContext& op_input, OutputContext& op
 
 void VideoMasterTransmitterOp::stop() {
   HOLOSCAN_LOG_INFO("Stopping VideoMaster Transmitter");
+  _video_master_base->set_cuda_device();
   _video_master_base->stop_stream();
 }
 

@@ -75,6 +75,8 @@ class DeltacastTransmitterApp(Application):
             progressive=videomaster_kwargs.get("progressive", True),
             framerate=videomaster_kwargs.get("framerate", 60),
             enable_overlay=videomaster_kwargs.get("enable_overlay", False),
+            dev_id=videomaster_kwargs.get("dev_id", 0),
+            rdma_type=videomaster_kwargs.get("rdma_type", "auto"),
         )
 
         # Define the data flow between operators

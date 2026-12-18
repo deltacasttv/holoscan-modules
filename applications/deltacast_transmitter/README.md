@@ -15,6 +15,15 @@ This application additionally needs:
 - `ngc` (the NGC CLI) on `PATH` to fetch the endoscopy sample. Get the standalone zip from <https://ngc.nvidia.com/setup/installers/cli>; the `ngcsdk` PyPI package is a Python SDK only and does **not** provide the `ngc` shell command. Preinstalled in this module's dev `Dockerfile`.
 - `NGC_CLI_API_KEY` in the environment **only** for gated resources; the Holoscan endoscopy sample is public.
 
+## Configuration
+
+The `deltacast` (C++) or `videomaster` (Python) section of `deltacast_transmitter.yaml` sets the
+operator parameters. `rdma` enables GPUDirect RDMA, `rdma_type` selects its path and `dev_id` the CUDA
+device; see
+[GPUDirect RDMA](../../operators/deltacast_videomaster/README.md#gpudirect-rdma) for the requirements of
+each path and the GPU selection on IGX Thor. The width, height, progressive and framerate values must
+match the output format.
+
 ## Data
 
 `cmake --build` runs the `endoscopy_data` target defined at

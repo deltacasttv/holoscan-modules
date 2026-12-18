@@ -32,6 +32,6 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y clang-format
       - name: C++ format check
         run: |
-          find operators applications tests \
-               -name '*.cpp' -o -name '*.hpp' \
+          find operators applications tests cmake/mock \
+               -name '*.cpp' -o -name '*.hpp' -o -name '*.h' \
             | xargs clang-format --dry-run --Werror

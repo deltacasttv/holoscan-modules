@@ -8,6 +8,14 @@ Install the DELTACAST VideoMaster SDK and driver and contact [DELTACAST.TV](http
 
 A mock library is provided for testing purposes in the event that a capture card is not available.
 
+## Configuration
+
+The `deltacast` section of `deltacast_receiver.yaml` sets the operator parameters. `rdma` enables
+GPUDirect RDMA, `rdma_type` selects its path and `dev_id` the CUDA device; see
+[GPUDirect RDMA](../../operators/deltacast_videomaster/README.md#gpudirect-rdma) for the requirements of
+each path and the GPU selection on IGX Thor. The width, height, progressive and framerate values must
+match the input signal.
+
 ## Build and Run Instructions
 
 See [Building from Source](../../README.md#building-from-source) in the top-level README. To link against the real VideoMaster SDK (in place of the bundled mock):

@@ -44,6 +44,10 @@ void VideoMasterSourceOp::setup(OperatorSpec& spec) {
 
   spec.param(_signal, "signal", "Output", "Output signal.", &signal);
   spec.param(_use_rdma, "rdma", "Use RDMA", "Specifies whether RDMA should be used.", false);
+  spec.param(_dev_id, "dev_id", "CUDA device",
+             "Index of the CUDA device used for the video buffers (see CUDA_VISIBLE_DEVICES).", 0);
+  spec.param(_rdma_type, "rdma_type", "RDMA type",
+             "RDMA path when rdma is enabled: auto, nvidia_p2p or dmabuf.", std::string("auto"));
   spec.param(_board_index, "board", "Board", "Index of the Deltacast.TV board to use.", 0u);
   spec.param(_channel_index, "input", "Input", "Index of the input channel to use.", 0u);
   spec.param(_width, "width", "Width", "Width of the video frames to send.", 1920u);
@@ -56,14 +60,16 @@ void VideoMasterSourceOp::setup(OperatorSpec& spec) {
 void VideoMasterSourceOp::initialize() {
   Operator::initialize();
   _has_lost_signal = false;
-  _video_master_base =
-      std::make_unique<VideoMasterBase>(true, _board_index, _channel_index, _use_rdma);
+  _video_master_base = std::make_unique<VideoMasterBase>(
+      true, _board_index, _channel_index, _use_rdma, _dev_id, parse_rdma_type(_rdma_type));
 }
 
 void VideoMasterSourceOp::start() {
   HOLOSCAN_LOG_INFO("Starting VideoMaster Source on board {} channel {}", _board_index,
                     _channel_index);
+  if (!_video_master_base->set_cuda_device()) throw std::runtime_error("Failed to set CUDA device");
   if (!_video_master_base->configure_board()) throw std::runtime_error("Failed to configure board");
+  _video_master_base->select_rdma_path();
   if (!_video_master_base->open_stream()) throw std::runtime_error("Failed to open stream");
   HOLOSCAN_LOG_INFO("VideoMaster Source started successfully");
 }
@@ -71,6 +77,7 @@ void VideoMasterSourceOp::start() {
 void VideoMasterSourceOp::compute(InputContext& op_input, OutputContext& op_output,
                                   ExecutionContext& context) {
   bool success_b = true;
+  if (!_video_master_base->set_cuda_device()) throw std::runtime_error("Failed to set CUDA device");
 
   if (!_video_master_base->signal_present()) {
     if (!_has_lost_signal) HOLOSCAN_LOG_INFO("No signal detected, waiting for input...");
@@ -150,13 +157,14 @@ void VideoMasterSourceOp::compute(InputContext& op_input, OutputContext& op_outp
 
 void VideoMasterSourceOp::stop() {
   HOLOSCAN_LOG_INFO("Stopping VideoMaster Source");
+  _video_master_base->set_cuda_device();
   _video_master_base->stop_stream();
 }
 
 void VideoMasterSourceOp::transmit_buffer_data(void* buffer, uint32_t buffer_size,
                                                OutputContext& op_output,
                                                ExecutionContext& context) {
-  if (!_use_rdma) {
+  if (!_video_master_base->use_rdma()) {
     // In non-RDMA mode, copy from system buffer (used by VideoMaster DMA) to GPU buffer
     // (used by processing pipeline)
     void* gpu_buffer =
@@ -192,8 +200,11 @@ void VideoMasterSourceOp::transmit_buffer_data(void* buffer, uint32_t buffer_siz
   auto color_planes = color_format.getDefaultColorPlanes(format->width, format->height);
   nvidia::gxf::VideoBufferInfo info{format->width, format->height, video_type.value, color_planes,
                                     nvidia::gxf::SurfaceLayout::GXF_SURFACE_LAYOUT_PITCH_LINEAR};
-  auto storage_type = _video_master_base->is_igpu() ? nvidia::gxf::MemoryStorageType::kHost
-                                                    : nvidia::gxf::MemoryStorageType::kDevice;
+  // On an integrated GPU, the RDMA buffers are mapped pinned host memory: with unified addressing,
+  // their host pointer is also their device pointer, so the GPU reads them without a copy.
+  auto storage_type = _video_master_base->is_igpu() && !_video_master_base->use_rdma()
+                          ? nvidia::gxf::MemoryStorageType::kHost
+                          : nvidia::gxf::MemoryStorageType::kDevice;
   video_buffer.value()->wrapMemory(info, buffer_size, storage_type, buffer, nullptr);
 
   auto result = nvidia::gxf::Entity(std::move(video_output.value()));
